@@ -1,0 +1,654 @@
+"""Official GSEB Board-Exam-Ready Colorful Practical Journal PDF generator using fpdf2."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple, Union
+from fpdf import FPDF
+from fpdf.enums import XPos, YPos
+
+from .pdf_diagrams import draw_practical_diagram_by_num
+from .viva_data import PRACTICAL_VIVA_AND_THEORY
+
+LOGO_PATH = Path(__file__).resolve().parent / "assets" / "betavision-logo.png"
+
+
+def _pdf_safe(text: str) -> str:
+    """Convert Unicode physics symbols to Latin-1 safe equivalents for Helvetica."""
+    replacements = {
+        "Ω": "Ohm",
+        "−": "-",
+        "–": "-",
+        "—": "-",
+        "·": "*",
+        "×": "x",
+        "÷": "/",
+        "±": "+/-",
+        "≈": "~",
+        "⇒": "=>",
+        "→": "->",
+        "δ": "delta",
+        "Δ": "d",
+        "μ": "u",
+        "θ": "theta",
+        "√": "sqrt",
+        "°": " deg",
+        "•": "*",
+    }
+    out = str(text)
+    for k, v in replacements.items():
+        out = out.replace(k, v)
+    return out.encode("latin-1", "replace").decode("latin-1")
+
+
+def _draw_header_banner(pdf: FPDF, student_name: str, roll_number: str, mode: str, board: str = "gseb") -> None:
+    """Draw a colorful BetaVision-AI Board-specific header banner and student info strip."""
+    if board == "cbse":
+        pdf.set_fill_color(23, 37, 84)  # Deep Royal Indigo for CBSE Code 042
+    else:
+        pdf.set_fill_color(15, 23, 42)  # Deep Navy/Slate matching BetaVision logo
+    pdf.rect(10, 10, 190, 17, style="F")
+    if LOGO_PATH.exists():
+        pdf.image(str(LOGO_PATH), x=12.5, y=12, h=13)
+    pdf.set_text_color(255, 255, 255)
+    pdf.set_font("Helvetica", "B", 12.5)
+    pdf.set_xy(58, 11.5)
+    header_title = (
+        "BetaVision-AI CBSE Practical Record File (Code 042)"
+        if board == "cbse"
+        else "BetaVision-AI GSEB Virtual Physics Lab (Code 055)"
+    )
+    pdf.cell(
+        140,
+        6.5,
+        header_title,
+        new_x=XPos.LMARGIN,
+        new_y=YPos.NEXT,
+        align="R",
+    )
+    pdf.set_font("Helvetica", "", 8.5)
+    pdf.set_text_color(191, 219, 254)
+    pdf.set_x(58)
+    header_sub = (
+        "Central Board of Secondary Education | Class XII Physics (2026-27) | BetaVision-AI"
+        if board == "cbse"
+        else "Class 12 Science (2026-27) | Powered by BetaVision-AI"
+    )
+    pdf.cell(
+        140,
+        5,
+        header_sub,
+        new_x=XPos.LMARGIN,
+        new_y=YPos.NEXT,
+        align="R",
+    )
+
+    # Student metadata strip
+    pdf.set_y(29)
+    pdf.set_fill_color(241, 245, 249)
+    pdf.set_draw_color(203, 213, 225)
+    pdf.rect(10, 29, 190, 12, style="DF")
+    pdf.set_text_color(15, 23, 42)
+    pdf.set_font("Helvetica", "B", 9.5)
+    pdf.set_xy(13, 30)
+    pdf.cell(92, 5, _pdf_safe(f"Student Name: {student_name or 'Student'}"), new_x=XPos.RIGHT, new_y=YPos.TOP)
+    pdf.cell(92, 5, _pdf_safe(f"Roll No: {roll_number or 'N/A'}"), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+    pdf.set_font("Helvetica", "", 9)
+    pdf.set_x(13)
+    pdf.cell(92, 5, _pdf_safe(f"Mode: {mode.capitalize()}"), new_x=XPos.RIGHT, new_y=YPos.TOP)
+    pdf.cell(92, 5, f"Date: {datetime.now().strftime('%d-%m-%Y %H:%M')}", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+    pdf.set_y(44)
+
+
+def _section_badge(pdf: FPDF, title: str, r: int, g: int, b: int) -> None:
+    """Render a colored section title bar with generous spacing."""
+    pdf.set_x(pdf.l_margin)
+    pdf.set_fill_color(r, g, b)
+    pdf.set_text_color(255, 255, 255)
+    pdf.set_font("Helvetica", "B", 10.5)
+    pdf.cell(190, 7.5, f"  {_pdf_safe(title)}", new_x=XPos.LMARGIN, new_y=YPos.NEXT, fill=True)
+    pdf.set_text_color(15, 23, 42)
+    pdf.ln(2.5)
+
+
+def _draw_viva_section(pdf: FPDF, practical_number: int) -> None:
+    """Add a dedicated colorful 10 Viva-Voce Questions & Answers section."""
+    entry = PRACTICAL_VIVA_AND_THEORY.get(practical_number)
+    if not entry:
+        return
+    viva_list: List[Tuple[str, str]] = entry.get("viva", [])  # type: ignore[assignment]
+    if not viva_list:
+        return
+
+    pdf.add_page()
+    _section_badge(pdf, f"VIVA-VOCE QUESTIONS & ANSWERS (Experiment {practical_number} - 10 Important Board Questions)", 109, 40, 217)
+    pdf.ln(2)
+
+    for idx, (q, a) in enumerate(viva_list[:10], start=1):
+        pdf.set_x(pdf.l_margin)
+        pdf.set_font("Helvetica", "B", 10)
+        pdf.set_text_color(30, 58, 138)
+        pdf.multi_cell(0, 5.8, _pdf_safe(f"Q{idx}. {q}"), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        pdf.set_x(pdf.l_margin)
+        pdf.set_font("Helvetica", "", 9.8)
+        pdf.set_text_color(30, 41, 59)
+        pdf.multi_cell(0, 5.6, _pdf_safe(f"Ans: {a}"), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        pdf.ln(2.5)
+
+    pdf.ln(3)
+    pdf.set_x(pdf.l_margin)
+    pdf.set_font("Helvetica", "I", 8.5)
+    pdf.set_text_color(100, 116, 139)
+    pdf.multi_cell(
+        0,
+        4.8,
+        "Note: Generated by GSEB Virtual Physics Lab for exam preparation and conceptual practice. "
+        "Does not replace physical laboratory certification required by GSEB.",
+        new_x=XPos.LMARGIN,
+        new_y=YPos.NEXT,
+    )
+
+
+def _draw_circuit_diagram(pdf: FPDF, x0: float, y0: float, w: float, h: float) -> None:
+    """Draw a clean, non-overlapping vector GSEB Ohm's Law Circuit Diagram."""
+    pdf.set_draw_color(14, 116, 144)
+    pdf.set_fill_color(248, 250, 252)
+    pdf.rect(x0, y0, w, h, style="DF")
+
+    pdf.set_font("Helvetica", "B", 8.5)
+    pdf.set_text_color(15, 23, 42)
+    pdf.set_xy(x0 + 2, y0 + 2)
+    pdf.cell(w - 4, 4.5, "Circuit Diagram: Ohm's Law", align="C")
+
+    left = x0 + 18
+    right = x0 + w - 14
+    top = y0 + 15
+    bottom = y0 + h - 13
+    mid_x = (left + right) / 2
+
+    pdf.set_draw_color(15, 23, 42)
+    pdf.set_line_width(0.45)
+
+    # Top branch: Unknown Resistor Rx
+    rx_l = mid_x - 15
+    rx_r = mid_x + 15
+    pdf.line(left, top, rx_l, top)
+    pdf.line(rx_r, top, right, top)
+
+    pts = [
+        (rx_l, top),
+        (rx_l + 3, top),
+        (rx_l + 6, top - 3),
+        (rx_l + 9, top + 3),
+        (rx_l + 12, top - 3),
+        (rx_l + 15, top + 3),
+        (rx_l + 18, top - 3),
+        (rx_l + 21, top + 3),
+        (rx_l + 24, top - 3),
+        (rx_l + 27, top),
+        (rx_r, top),
+    ]
+    for i in range(len(pts) - 1):
+        pdf.line(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1])
+
+    pdf.set_font("Helvetica", "B", 7.5)
+    pdf.set_xy(mid_x - 10, top - 7.5)
+    pdf.cell(20, 4, "Rx", align="C")
+
+    # Voltmeter parallel branch
+    v_y = top + 14
+    pdf.line(rx_l - 3, top, rx_l - 3, v_y)
+    pdf.line(rx_r + 3, top, rx_r + 3, v_y)
+    pdf.line(rx_l - 3, v_y, mid_x - 4.5, v_y)
+    pdf.line(mid_x + 4.5, v_y, rx_r + 3, v_y)
+    pdf.set_fill_color(15, 23, 42)
+    pdf.circle(rx_l - 3, top, 0.9, style="F")
+    pdf.circle(rx_r + 3, top, 0.9, style="F")
+    pdf.set_fill_color(255, 255, 255)
+    pdf.circle(mid_x, v_y, 4.5, style="DF")
+    pdf.set_xy(mid_x - 4.5, v_y - 2)
+    pdf.cell(9, 4, "V", align="C")
+    pdf.set_font("Helvetica", "", 6.5)
+    pdf.text(mid_x - 8, v_y - 1.5, "+")
+    pdf.text(mid_x + 5.5, v_y - 1.5, "-")
+
+    # Left vertical branch with Ammeter
+    amm_y = (top + bottom) / 2
+    pdf.line(left, top, left, amm_y - 4.5)
+    pdf.line(left, amm_y + 4.5, left, bottom)
+    pdf.set_fill_color(255, 255, 255)
+    pdf.circle(left, amm_y, 4.5, style="DF")
+    pdf.set_font("Helvetica", "B", 7.5)
+    pdf.set_xy(left - 4.5, amm_y - 2)
+    pdf.cell(9, 4, "A", align="C")
+    pdf.set_font("Helvetica", "", 6.5)
+    pdf.text(left - 7.5, amm_y + 5, "+")
+    pdf.text(left - 7.5, amm_y - 3, "-")
+
+    # Right vertical branch
+    pdf.line(right, top, right, bottom)
+
+    # Bottom branch: spaced cleanly -> Battery (left+8..12), Key (mid-12..mid-4), Rheostat (right-24..right-6)
+    bat_x = left + 10
+    key_x = left + 33
+    rh_l = right - 26
+    rh_r = right - 6
+
+    pdf.line(left, bottom, bat_x - 1.5, bottom)
+    pdf.line(bat_x - 1.5, bottom - 3.5, bat_x - 1.5, bottom + 3.5)
+    pdf.set_line_width(0.8)
+    pdf.line(bat_x + 1.5, bottom - 2, bat_x + 1.5, bottom + 2)
+    pdf.set_line_width(0.45)
+    pdf.text(bat_x - 4.5, bottom - 4, "+")
+    pdf.text(bat_x + 2.5, bottom - 4, "-")
+    pdf.set_xy(bat_x - 8, bottom + 4.5)
+    pdf.cell(16, 4, "E", align="C")
+
+    # Key (K)
+    pdf.line(bat_x + 1.5, bottom, key_x - 4, bottom)
+    pdf.circle(key_x - 4, bottom, 0.8, style="F")
+    pdf.circle(key_x + 4, bottom, 0.8, style="F")
+    pdf.set_xy(key_x - 7, bottom - 4.5)
+    pdf.cell(14, 4, "( . )", align="C")
+    pdf.set_xy(key_x - 7, bottom + 4.5)
+    pdf.cell(14, 4, "K", align="C")
+    pdf.line(key_x + 4, bottom, rh_l, bottom)
+
+    # Rheostat (Rh)
+    pdf.rect(rh_l, bottom - 2, rh_r - rh_l, 4, style="D")
+    wiper_x = (rh_l + rh_r) / 2
+    pdf.line(wiper_x, bottom - 6.5, wiper_x, bottom - 2)
+    pdf.line(wiper_x - 1.5, bottom - 4, wiper_x, bottom - 2)
+    pdf.line(wiper_x + 1.5, bottom - 4, wiper_x, bottom - 2)
+    pdf.set_xy(rh_l - 2, bottom + 4.5)
+    pdf.cell(rh_r - rh_l + 4, 4, "Rh", align="C")
+    pdf.line(rh_r, bottom, right, bottom)
+
+
+def _draw_vi_graph(
+    pdf: FPDF,
+    x0: float,
+    y0: float,
+    w: float,
+    h: float,
+    observations: List[Dict[str, Any]],
+    slope_r: Optional[float],
+) -> None:
+    """Draw a clean vector I-V Graph directly in the PDF."""
+    pdf.set_draw_color(14, 116, 144)
+    pdf.set_fill_color(248, 250, 252)
+    pdf.rect(x0, y0, w, h, style="DF")
+
+    pdf.set_font("Helvetica", "B", 8.5)
+    pdf.set_text_color(15, 23, 42)
+    pdf.set_xy(x0 + 2, y0 + 2)
+    pdf.cell(w - 4, 4.5, "I - V Characteristic Graph (GSEB)", align="C")
+
+    ax_l = x0 + 16
+    ax_r = x0 + w - 7
+    ax_t = y0 + 10
+    ax_b = y0 + h - 10
+
+    pdf.set_draw_color(51, 65, 85)
+    pdf.set_line_width(0.45)
+    pdf.line(ax_l, ax_t, ax_l, ax_b)
+    pdf.line(ax_l, ax_b, ax_r, ax_b)
+
+    pdf.set_font("Helvetica", "", 7)
+    pdf.set_xy(ax_l, ax_b + 1.5)
+    pdf.cell(ax_r - ax_l, 4, "Potential Difference V (V) ->", align="C")
+    pdf.text(x0 + 2.5, (ax_t + ax_b) / 2, "I (A)")
+
+    if not observations:
+        return
+
+    max_v = max(2.0, max(float(o.get("voltage", 0.0)) for o in observations) * 1.15)
+    max_i = max(0.5, max(float(o.get("current", 0.0)) for o in observations) * 1.15)
+
+    def to_x(val: float) -> float:
+        return ax_l + (val / max_v) * (ax_r - ax_l)
+
+    def to_y(val: float) -> float:
+        return ax_b - (val / max_i) * (ax_b - ax_t)
+
+    if slope_r is not None and slope_r > 0 and len(observations) >= 2:
+        pdf.set_draw_color(37, 99, 235)
+        pdf.set_line_width(0.55)
+        slope_iv = 1.0 / slope_r
+        end_v = min(max_v, max_i / slope_iv)
+        pdf.line(to_x(0), to_y(0), to_x(end_v), to_y(end_v * slope_iv))
+
+    pdf.set_fill_color(5, 150, 105)
+    for o in observations:
+        ci = float(o.get("current", 0.0))
+        cv = float(o.get("voltage", 0.0))
+        pdf.circle(to_x(cv), to_y(ci), 1.3, style="F")
+
+
+def _draw_practical_diagram(pdf: FPDF, practical_number: int, x0: float, y0: float, w: float, h: float) -> None:
+    """Draw a clean vector Circuit or Ray Diagram for Exp 1-16."""
+    if practical_number == 1:
+        _draw_circuit_diagram(pdf, x0, y0, w, h)
+        return
+    draw_practical_diagram_by_num(pdf, practical_number, x0, y0, w, h)
+
+
+def generate_ohms_law_pdf(
+    student_name: str,
+    roll_number: str,
+    mode: str,
+    observations: List[Dict[str, Any]],
+    mean_resistance: float,
+    slope_resistance: Optional[float],
+    true_resistance: Optional[float],
+    percentage_error: Optional[float],
+    ammeter_lc: float,
+    voltmeter_lc: float,
+) -> bytes:
+    pdf = FPDF()
+    pdf.set_auto_page_break(auto=True, margin=13)
+    pdf.add_page()
+
+    _draw_header_banner(pdf, student_name, roll_number, mode)
+
+    pdf.set_font("Helvetica", "B", 12.5)
+    pdf.set_text_color(30, 58, 138)
+    pdf.cell(0, 7.5, "Experiment 1: Determination of Unknown Resistance using Ohm's Law", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+    pdf.ln(2)
+
+    _section_badge(pdf, "AIM, APPARATUS & THEORY", 37, 99, 235)
+    pdf.set_font("Helvetica", "", 10.2)
+    theory = str(PRACTICAL_VIVA_AND_THEORY[1]["theory"])
+    pdf.multi_cell(
+        0,
+        6.0,
+        _pdf_safe(
+            "Aim: To determine the resistance per unit length of a given wire (Rx) by plotting I vs V graph.\n"
+            "Apparatus: DC Power Supply, Unknown Resistance Wire (Rx), Rheostat, Ammeter, Voltmeter, Plug Key, Connecting Wires.\n"
+            f"Theory & Formula: {theory}"
+        ),
+        new_x=XPos.LMARGIN,
+        new_y=YPos.NEXT,
+    )
+    pdf.ln(4)
+
+    # Larger Diagram + I-V Graph side-by-side
+    diag_y = pdf.get_y()
+    _draw_circuit_diagram(pdf, 10, diag_y, 110, 68)
+    _draw_vi_graph(pdf, 123, diag_y, 77, 68, observations, slope_resistance)
+    pdf.set_y(diag_y + 73)
+
+    _section_badge(pdf, "PROCEDURE (STEP-BY-STEP GSEB METHOD)", 79, 70, 229)
+    pdf.set_font("Helvetica", "", 10.0)
+    exp1_steps = [
+        "1. Clean the ends of the connecting wires with sand paper and make tight connections as shown in the circuit diagram.",
+        "2. Connect the Battery Eliminator, Plug Key (K), Rheostat (Rh), Ammeter (A), and Unknown Resistance Wire (Rx) in series.",
+        "3. Connect the Voltmeter (V) in parallel across the unknown resistance wire (Rx), ensuring (+) faces the battery (+).",
+        "4. Note the range, least count, and zero error of both the Ammeter and Voltmeter.",
+        "5. Insert the plug key K and adjust the Rheostat wiper to obtain a suitable small reading on both meters.",
+        "6. Record the Voltmeter reading (V) and Ammeter reading (I) in the observation table.",
+        "7. Shift the Rheostat wiper in 4 to 5 steps to increase V and I gradually and record each observation.",
+        "8. Plot a graph between Potential Difference V (X-axis) and Current I (Y-axis) and determine resistance from its slope.",
+    ]
+    for s in exp1_steps:
+        pdf.set_x(pdf.l_margin)
+        pdf.multi_cell(0, 5.6, _pdf_safe(s), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        pdf.ln(1)
+
+    pdf.add_page()
+    _section_badge(pdf, "OBSERVATIONS & OBSERVATION TABLE", 14, 116, 144)
+    pdf.set_font("Helvetica", "", 10.0)
+    pdf.cell(0, 6.0, f"Least Count of Ammeter = {ammeter_lc:.3f} A   |   Least Count of Voltmeter = {voltmeter_lc:.3f} V   |   Length of wire (l) = 1.0 m", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+    pdf.ln(2)
+    headers = ["Sr.", "Voltmeter V (V)", "Ammeter I (A)", "R = V / I (Ohm)"]
+    widths = [18, 55, 55, 62]
+    pdf.set_font("Helvetica", "B", 10)
+    pdf.set_fill_color(224, 242, 254)
+    for h, w in zip(headers, widths):
+        pdf.cell(w, 8, h, border=1, align="C", fill=True)
+    pdf.ln()
+
+    pdf.set_font("Helvetica", "", 10)
+    r_list: List[float] = []
+    v_list: List[float] = []
+    i_list: List[float] = []
+    for idx, row in enumerate(observations, start=1):
+        v_val = float(row.get("voltage", 0.0))
+        i_val = float(row.get("current", 0.0))
+        r_val = float(row.get("resistance", v_val / i_val if i_val > 0 else 0.0))
+        r_list.append(r_val)
+        v_list.append(v_val)
+        i_list.append(i_val)
+        pdf.cell(widths[0], 7.5, str(idx), border=1, align="C")
+        pdf.cell(widths[1], 7.5, f"{v_val:.3f}", border=1, align="C")
+        pdf.cell(widths[2], 7.5, f"{i_val:.3f}", border=1, align="C")
+        pdf.cell(widths[3], 7.5, f"{r_val:.3f}", border=1, align="C")
+        pdf.ln()
+    pdf.ln(4)
+
+    _section_badge(pdf, "GRAPH CALCULATIONS, ERROR & RESULT (GSEB FORMAT)", 5, 150, 105)
+    pdf.set_font("Helvetica", "", 10.0)
+    for idx, row in enumerate(observations[:6], start=1):
+        v_val = float(row.get("voltage", 0.0))
+        i_val = float(row.get("current", 0.0))
+        r_val = float(row.get("resistance", v_val / i_val if i_val > 0 else 0.0))
+        pdf.cell(0, 5.8, f"  R{idx} = V{idx} / I{idx} = {v_val:.3f} / {i_val:.3f} = {r_val:.3f} Ohm", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+
+    if r_list:
+        r_sum_str = " + ".join(f"{r:.2f}" for r in r_list[:5]) + (" + ..." if len(r_list) > 5 else "")
+        pdf.cell(0, 6.0, f"  Mean Resistance (R_mean) = ({r_sum_str}) / {len(r_list)} = {mean_resistance:.3f} Ohm", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+
+    base_r = slope_resistance if slope_resistance is not None else mean_resistance
+    if slope_resistance is not None and slope_resistance > 0:
+        slope_iv = 1.0 / slope_resistance
+        pdf.ln(1)
+        pdf.cell(0, 6.0, f"  Slope of I-V Graph (AB / BC = dI / dV) = {slope_iv:.4f} A/V", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        pdf.cell(0, 6.0, f"  Resistance of wire, R = 1 / Slope = BC / AB = 1 / {slope_iv:.4f} = {slope_resistance:.3f} Ohm", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+    pdf.cell(0, 6.0, f"  Resistance per unit length = R / l = {base_r:.3f} / 1.0 = {base_r:.3f} Ohm/m", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+
+    delta_r = 0.0
+    if v_list and i_list:
+        v_mean = sum(v_list) / len(v_list)
+        i_mean = sum(i_list) / len(i_list)
+        if v_mean > 0 and i_mean > 0:
+            delta_r = base_r * (voltmeter_lc / v_mean + ammeter_lc / i_mean)
+            pdf.ln(1)
+            pdf.cell(0, 5.8, "  Error Calculation:  dR / R = (dV / V_mean) + (dI / I_mean)", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+            pdf.cell(
+                0,
+                5.8,
+                f"  dR = {base_r:.2f} * [ ({voltmeter_lc:.3f} / {v_mean:.3f}) + ({ammeter_lc:.3f} / {i_mean:.3f}) ] = {delta_r:.2f} Ohm",
+                new_x=XPos.LMARGIN,
+                new_y=YPos.NEXT,
+            )
+
+    if true_resistance is not None and percentage_error is not None:
+        pdf.cell(0, 6.0, f"  Standard Rx = {true_resistance:.3f} Ohm  |  Percentage Error = {percentage_error:.2f} %", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+
+    pdf.ln(3)
+    pdf.set_fill_color(236, 253, 245)
+    pdf.set_draw_color(16, 185, 129)
+    pdf.set_font("Helvetica", "B", 10.2)
+    pdf.set_x(pdf.l_margin)
+    pdf.multi_cell(
+        190,
+        6.5,
+        _pdf_safe(
+            "Result:\n"
+            "  (1) The potential difference across the given wire varies linearly with the current.\n"
+            f"  (2) The resistance per unit length of the wire is (R +/- dR) = ({base_r:.2f} +/- {delta_r:.2f}) Ohm/m."
+        ),
+        border=1,
+        fill=True,
+        new_x=XPos.LMARGIN,
+        new_y=YPos.NEXT,
+    )
+    pdf.ln(4)
+
+    _section_badge(pdf, "PRECAUTIONS & SOURCES OF ERROR", 71, 85, 105)
+    pdf.set_font("Helvetica", "", 9.5)
+    left_items = [
+        "1. All connections should be tight and clean.",
+        "2. Ammeter in series; Voltmeter in parallel.",
+        "3. Insert plug key only while taking readings.",
+        "4. Record zero error & least count carefully.",
+    ]
+    right_items = [
+        "1. Instrument screws may be loose.",
+        "2. Thick connecting wires have small resistance.",
+        "3. Heating of wire changes resistance slightly.",
+        "4. Parallax error while reading analog scales.",
+    ]
+    for l_item, r_item in zip(left_items, right_items):
+        pdf.cell(95, 5.5, l_item, new_x=XPos.RIGHT, new_y=YPos.TOP)
+        pdf.cell(95, 5.5, r_item, new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+
+    _draw_viva_section(pdf, 1)
+    return bytes(pdf.output())
+
+
+def generate_universal_practical_pdf(
+    practical_number: Union[int, str],
+    title: str,
+    aim: str,
+    formula: str,
+    apparatus: List[str],
+    procedure_steps: List[str],
+    student_name: str,
+    roll_number: str,
+    mode: str,
+    headers: List[str],
+    rows: List[List[str]],
+    calculations: List[str],
+    result_text: str,
+    precautions: List[str],
+    errors: List[str],
+    board: str = "gseb",
+) -> bytes:
+    """Generate a complete colorful Board-Exam Journal PDF (GSEB Code 055 or CBSE Code 042)."""
+    pdf = FPDF()
+    pdf.set_auto_page_break(auto=True, margin=13)
+    pdf.add_page()
+
+    _draw_header_banner(pdf, student_name, roll_number, mode, board=board)
+
+    is_cbse = board == "cbse"
+    pdf.set_font("Helvetica", "B", 12.5)
+    pdf.set_text_color(30, 58, 138)
+    if isinstance(practical_number, int):
+        heading_line = (
+            f"CBSE Practical Record — Experiment {practical_number}: {title}"
+            if is_cbse
+            else f"Experiment {practical_number}: {title}"
+        )
+    else:
+        heading_line = f"{practical_number}: {title}"
+    pdf.cell(0, 7.5, _pdf_safe(heading_line), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+    pdf.ln(2)
+
+    badge_aim = "AIM, APPARATUS REQUIRED, PRINCIPLE & FORMULA" if is_cbse else "AIM, APPARATUS, THEORY & FORMULA"
+    _section_badge(pdf, badge_aim, 37, 99, 235)
+    pdf.set_font("Helvetica", "", 10.2)
+    apparatus_str = ", ".join(apparatus)
+    theory_txt = (
+        str(PRACTICAL_VIVA_AND_THEORY.get(practical_number, {}).get("theory", ""))
+        if isinstance(practical_number, int)
+        else ""
+    )
+    pdf.set_x(pdf.l_margin)
+    pdf.multi_cell(
+        0,
+        5.8,
+        _pdf_safe(
+            f"Aim: {aim}\n"
+            f"Apparatus Required: {apparatus_str}\n"
+            f"Formula: {formula}\n"
+            + (f"Principle / Theory: {theory_txt}" if theory_txt else "")
+        ),
+        new_x=XPos.LMARGIN,
+        new_y=YPos.NEXT,
+    )
+    pdf.ln(3)
+
+    if isinstance(practical_number, int):
+        diag_y = pdf.get_y()
+        _draw_practical_diagram(pdf, practical_number, 10, diag_y, 190, 62)
+        pdf.set_y(diag_y + 66)
+
+    if procedure_steps:
+        proc_title = "PROCEDURE (CBSE PRACTICAL FILE FORMAT)" if is_cbse else "PROCEDURE (STEP-BY-STEP)"
+        _section_badge(pdf, proc_title, 79, 70, 229)
+        pdf.set_font("Helvetica", "", 9.8)
+        for idx, step in enumerate(procedure_steps, start=1):
+            pdf.set_x(pdf.l_margin)
+            pdf.multi_cell(0, 5.4, _pdf_safe(f"  {idx}. {step}"), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+            pdf.ln(0.8)
+        pdf.ln(3)
+
+    if headers and rows:
+        obs_title = "OBSERVATIONS & TABULAR RECORD" if is_cbse else "OBSERVATION TABLE"
+        _section_badge(pdf, obs_title, 14, 116, 144)
+        col_w = 190.0 / max(1, len(headers))
+        pdf.set_font("Helvetica", "B", 9.8)
+        pdf.set_fill_color(224, 242, 254)
+        for h in headers:
+            pdf.cell(col_w, 7.5, _pdf_safe(str(h))[:24], border=1, align="C", fill=True)
+        pdf.ln()
+        pdf.set_font("Helvetica", "", 9.8)
+        for row in rows:
+            for val in row:
+                pdf.cell(col_w, 7.2, _pdf_safe(str(val))[:24], border=1, align="C")
+            pdf.ln()
+        pdf.ln(3.5)
+
+    _section_badge(pdf, "CALCULATIONS & RESULT", 5, 150, 105)
+    if calculations:
+        pdf.set_font("Helvetica", "", 9.8)
+        for calc in calculations:
+            pdf.set_x(pdf.l_margin)
+            pdf.multi_cell(0, 5.6, _pdf_safe(f"  - {calc}"), new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        pdf.ln(2)
+
+    pdf.set_fill_color(236, 253, 245)
+    pdf.set_draw_color(16, 185, 129)
+    pdf.set_font("Helvetica", "B", 10.2)
+    pdf.set_x(pdf.l_margin)
+    pdf.multi_cell(0, 7.2, _pdf_safe(f"Result: {result_text or 'Experiment verified.'}"), border=1, fill=True, new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+    pdf.ln(3.5)
+
+    if precautions or errors:
+        _section_badge(pdf, "PRECAUTIONS & SOURCES OF ERROR", 71, 85, 105)
+        if is_cbse:
+            pdf.set_font("Helvetica", "B", 9.5)
+            pdf.cell(95, 5.5, "Precautions:", new_x=XPos.RIGHT, new_y=YPos.TOP)
+            pdf.cell(95, 5.5, "Sources of Error:", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        pdf.set_font("Helvetica", "", 9.5)
+        max_len = max(len(precautions), len(errors))
+        for i in range(max_len):
+            l_txt = _pdf_safe(precautions[i]) if i < len(precautions) else ""
+            r_txt = _pdf_safe(errors[i]) if i < len(errors) else ""
+            pdf.cell(95, 5.5, l_txt[:50], new_x=XPos.RIGHT, new_y=YPos.TOP)
+            pdf.cell(95, 5.5, r_txt[:50], new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+
+    if isinstance(practical_number, int):
+        _draw_viva_section(pdf, practical_number)
+
+    if is_cbse:
+        pdf.ln(6)
+        pdf.set_draw_color(148, 163, 184)
+        pdf.set_font("Helvetica", "B", 9.5)
+        pdf.set_text_color(30, 41, 59)
+        pdf.cell(63, 6, "Student Signature: ______________", new_x=XPos.RIGHT, new_y=YPos.TOP)
+        pdf.cell(63, 6, f"Date: {datetime.now().strftime('%d-%m-%Y')}", align="C", new_x=XPos.RIGHT, new_y=YPos.TOP)
+        pdf.cell(64, 6, "Teacher / Examiner: ______________", align="R", new_x=XPos.LMARGIN, new_y=YPos.NEXT)
+        pdf.ln(2)
+        pdf.set_font("Helvetica", "I", 8.2)
+        pdf.set_text_color(100, 116, 139)
+        pdf.multi_cell(
+            0,
+            4.5,
+            "Note: Generated by BetaVision-AI CBSE Virtual Physics Lab (Code 042) for Practical File & Board Viva preparation. Does not replace school laboratory certification.",
+        )
+
+    return bytes(pdf.output())
